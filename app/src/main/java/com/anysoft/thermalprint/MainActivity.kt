@@ -270,7 +270,7 @@ class MainActivity : AppCompatActivity() {
                 out.write(EscPosHelper.alignLeft())
                 out.write(EscPosHelper.textLine("Paper: ${printerManager.paperSizeMm()}mm ($widthDots dots)"))
                 out.write(EscPosHelper.textLine("Printer: ${printerManager.savedName() ?: mac}"))
-                out.write(EscPosHelper.feedAndCut())
+                out.write(EscPosHelper.feed())
                 printerManager.printBytes(mac, out.toByteArray())
                 withContext(Dispatchers.Main) {
                     setStatus("Test print sent successfully.")

@@ -10,7 +10,7 @@ import kotlin.math.min
  * Clean ESC/POS byte helpers for Bluetooth thermal printers.
  *
  * No third-party library is required: everything the print service needs is
- * plain ESC/POS — initialise, raster image (GS v 0), feed and cut. This keeps
+ * plain ESC/POS — initialise, raster image (GS v 0), feed. This keeps
  * the project self-contained (no JitPack dependency to resolve at build time).
  *
  * Raster format (GS v 0):
@@ -55,9 +55,11 @@ object EscPosHelper {
     fun textLine(text: String): ByteArray =
         (text + "\n").toByteArray(Charsets.UTF_8)
 
-    /** Three line feeds, then GS V 0 — full cut. Printers without a cutter ignore the cut. */
-    fun feedAndCut(): ByteArray =
-        byteArrayOf(0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x00)
+    /** Three line feeds to push the receipt clear of the print head. No cut
+     * command: the PT-210 has no automatic cutter (paper is torn by hand),
+     * so GS V is omitted. */
+    fun feed(): ByteArray =
+        byteArrayOf(0x0A, 0x0A, 0x0A)
 
     /**
      * Flattens a bitmap with transparency onto a solid white background.

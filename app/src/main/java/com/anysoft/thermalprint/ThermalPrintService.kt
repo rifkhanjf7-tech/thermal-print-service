@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
  *      to the roll width, flattened onto a white background.
  *   3. Convert the bitmaps to monochrome ESC/POS raster data (GS v 0).
  *   4. Send the bytes over Bluetooth Classic (SPP) to the printer the user
- *      saved in MainActivity, then feed and cut.
+ *      saved in MainActivity, then feed (no cut — the PT-210 has no cutter).
  *
  * All I/O runs on Dispatchers.IO — the print framework calls
  * onPrintJobQueued on the main thread, so nothing here may block it.
@@ -141,7 +141,7 @@ class ThermalPrintService : PrintService() {
 
     /**
      * Renders every page of the job's PDF to the roll width and returns the
-     * complete ESC/POS byte stream: init, one raster image per page, feed + cut.
+     * complete ESC/POS byte stream: init, one raster image per page, feed.
      */
     private fun renderPdfToEscPos(
         pfd: ParcelFileDescriptor,
@@ -184,7 +184,7 @@ class ThermalPrintService : PrintService() {
             // PdfRenderer closes the ParcelFileDescriptor it was given.
             renderer.close()
         }
-        out.write(EscPosHelper.feedAndCut())
+        out.write(EscPosHelper.feed())
         return out.toByteArray()
     }
 

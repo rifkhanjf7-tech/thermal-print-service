@@ -27,6 +27,12 @@ class BluetoothPrinterManager(private val context: Context) {
 
         /** Standard Serial Port Profile UUID — what almost every thermal printer speaks. */
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34B")
+
+        /** Bytes per Bluetooth write chunk — small enough for a cheap printer's receive buffer. */
+        const val WRITE_CHUNK_BYTES = 512
+
+        /** Pause between write chunks, so the printer can keep up. */
+        const val WRITE_CHUNK_DELAY_MS = 30L
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -133,8 +139,26 @@ class BluetoothPrinterManager(private val context: Context) {
         }
         try {
             socket.connect()
-            socket.outputStream.write(data)
-            socket.outputStream.flush()
+            // Send in small chunks with a short pause between them. A full
+            // invoice raster is ~50 KB; writing it in one call fills the
+            // printer's small receive buffer and the write stalls, so the
+            // job sits on "Printing" forever while nothing comes out.
+            // TEST PRINT works because it is only ~200 bytes.
+            val out = socket.outputStream
+            var offset = 0
+            while (offset < data.size) {
+                val len = minOf(WRITE_CHUNK_BYTES, data.size - offset)
+                out.write(data, offset, len)
+                out.flush()
+                offset += len
+                if (offset < data.size) {
+                    try {
+                        Thread.sleep(WRITE_CHUNK_DELAY_MS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+            }
             // Give cheap printers a moment to take the bytes in before we close.
             try {
                 Thread.sleep(300)
