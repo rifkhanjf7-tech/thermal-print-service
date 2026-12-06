@@ -60,12 +60,17 @@
             android:text="@string/label_paired_devices"
             android:textStyle="bold" />
 
-        <ListView
-            android:id="@+id/lvDevices"
+        <!-- Printer rows are added here in code (one row per paired device).
+             A plain LinearLayout inside this ScrollView scrolls as one page —
+             a ListView inside a ScrollView cannot scroll on its own, which is
+             why the old list could not be scrolled to reach printers below. -->
+        <LinearLayout
+            android:id="@+id/llDevices"
             android:layout_width="match_parent"
-            android:layout_height="220dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:background="#F7F7F7" />
+            android:background="#F7F7F7"
+            android:orientation="vertical" />
 
         <Button
             android:id="@+id/btnRefresh"

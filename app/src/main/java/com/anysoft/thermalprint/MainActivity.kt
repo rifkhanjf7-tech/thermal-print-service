@@ -6,12 +6,16 @@ import android.bluetooth.BluetoothDevice
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -80,13 +84,6 @@ class MainActivity : AppCompatActivity() {
         binding.btnRefresh.setOnClickListener { checkPermissionsAndRefresh() }
         binding.btnTestPrint.setOnClickListener { testPrint() }
         binding.btnPrintSettings.setOnClickListener { openPrintSettings() }
-        binding.lvDevices.onItemClickListener =
-            AdapterView.OnItemClickListener { _, _, position, _ ->
-                val device = pairedDevices[position]
-                printerManager.savePrinter(device)
-                updateSavedPrinterText()
-                setStatus("Saved printer: ${device.name ?: device.address} (${device.address})")
-            }
 
         checkPermissionsAndRefresh()
         setStatus("Ready. Pick your paired thermal printer below.")
@@ -131,9 +128,25 @@ class MainActivity : AppCompatActivity() {
             setStatus("Bluetooth permission is missing. Please grant it and try again.")
             emptyList()
         }
-        val names = pairedDevices.map { "${it.name ?: "Unknown device"}\n${it.address}" }
-        binding.lvDevices.adapter =
-            ArrayAdapter(this, android.R.layout.simple_list_item_1, names)
+        // One clickable row per device, inside the page's ScrollView — the
+        // whole page scrolls together, so every printer stays reachable.
+        binding.llDevices.removeAllViews()
+        if (pairedDevices.isEmpty()) {
+            binding.llDevices.addView(
+                TextView(this).apply {
+                    text = "No paired Bluetooth devices found."
+                    textSize = 16f
+                    setPadding(32, 24, 32, 24)
+                }
+            )
+        } else {
+            pairedDevices.forEachIndexed { index, device ->
+                binding.llDevices.addView(deviceRow(device))
+                if (index < pairedDevices.lastIndex) {
+                    binding.llDevices.addView(divider())
+                }
+            }
+        }
         setStatus(
             if (pairedDevices.isEmpty()) {
                 "No paired Bluetooth devices found. Pair your thermal printer " +
@@ -170,6 +183,35 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onNothingSelected(parent: AdapterView<*>) {}
             }
+    }
+
+    /** One tappable printer row: name + MAC, with press feedback. */
+    private fun deviceRow(device: BluetoothDevice): TextView {
+        return TextView(this).apply {
+            text = "${device.name ?: "Unknown device"}\n${device.address}"
+            textSize = 16f
+            setPadding(32, 24, 32, 24)
+            isClickable = true
+            isFocusable = true
+            val outValue = TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
+            setBackgroundResource(outValue.resourceId)
+            setOnClickListener {
+                printerManager.savePrinter(device)
+                updateSavedPrinterText()
+                setStatus("Saved printer: ${device.name ?: device.address} (${device.address})")
+            }
+        }
+    }
+
+    /** Thin divider line between printer rows. */
+    private fun divider(): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 2
+            )
+            setBackgroundColor(Color.parseColor("#DDDDDD"))
+        }
     }
 
     private fun updateSavedPrinterText() {
