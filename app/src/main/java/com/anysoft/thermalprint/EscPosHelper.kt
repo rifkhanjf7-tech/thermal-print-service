@@ -91,9 +91,11 @@ object EscPosHelper {
         for (y in 0 until height) {
             for (x in 0 until width) {
                 val px = pixels[y * width + x]
-                val luminance = 0.299 * Color.red(px) +
-                    0.587 * Color.green(px) +
-                    0.114 * Color.blue(px)
+                // Integer Rec.601 luminance: (77R + 150G + 29B) >> 8.
+                // Float math here made the scan several seconds slow on a
+                // full page, which left the job sitting on "Printing".
+                val luminance = (Color.red(px) * 77 + Color.green(px) * 150 +
+                    Color.blue(px) * 29) shr 8
                 if (luminance < 250) {
                     if (top < 0) top = y
                     bottom = y

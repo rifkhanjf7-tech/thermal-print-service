@@ -102,6 +102,14 @@ class ThermalPrintService : PrintService() {
                 job.complete()
                 Log.i(TAG, "Print job completed: ${job.info.label}")
             } catch (e: CancellationException) {
+                // The service is being torn down (e.g. the app was just
+                // updated) while this job was in flight. Fail the job so it
+                // does not stay stuck on "Printing" in the notification shade.
+                try {
+                    job.fail("Printing stopped because the app was updated. Please try again.")
+                } catch (_: Exception) {
+                    // The spooler is already gone; nothing more we can do.
+                }
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Print job failed: ${job.info.label}", e)
