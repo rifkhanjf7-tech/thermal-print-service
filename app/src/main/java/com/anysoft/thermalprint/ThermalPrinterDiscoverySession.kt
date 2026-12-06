@@ -33,7 +33,12 @@ class ThermalPrinterDiscoverySession(
     }
 
     override fun onValidatePrinters(printerIds: List<PrinterId>) {
-        // Our single virtual printer is always valid; nothing to re-check.
+        // The spooler calls this before a job to confirm the printer is
+        // still valid. Re-add it so the job is not rejected as
+        // "Print service not enabled".
+        if (printerIds.contains(printerId)) {
+            addPrinter()
+        }
     }
 
     override fun onStartPrinterStateTracking(printerId: PrinterId) {
