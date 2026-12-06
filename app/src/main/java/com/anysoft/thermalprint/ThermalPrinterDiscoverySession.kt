@@ -50,17 +50,17 @@ class ThermalPrinterDiscoverySession(
     }
 
     private fun addPrinter() {
-        val media58 = android.print.MediaSize("58mm", "58mm Thermal", 2283, 12000)
-        val media80 = android.print.MediaSize("80mm", "80mm Thermal", 3150, 12000)
-        val resolution = PrinterCapabilitiesInfo.Resolution("203dpi", "203 DPI", 203, 203)
+        val media58 = PrintAttributes.MediaSize("58mm", "58mm Thermal", 2283, 12000)
+        val media80 = PrintAttributes.MediaSize("80mm", "80mm Thermal", 3150, 12000)
+        val resolution = PrintAttributes.Resolution("203dpi", "203 DPI", 203, 203)
 
         val capabilities = PrinterCapabilitiesInfo.Builder(printerId)
             .addMediaSize(media58, true) // 58mm is the default paper size.
             .addMediaSize(media80, false)
             .addResolution(resolution, true)
             .setColorModes(
-                PrinterCapabilitiesInfo.COLOR_MODE_MONOCHROME,
-                PrinterCapabilitiesInfo.COLOR_MODE_MONOCHROME
+                PrintAttributes.COLOR_MODE_MONOCHROME,
+                PrintAttributes.COLOR_MODE_MONOCHROME
             )
             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
             .build()
