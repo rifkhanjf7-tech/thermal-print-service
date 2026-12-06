@@ -197,6 +197,14 @@ class MainActivity : AppCompatActivity() {
             lastJobResultShown = result
             setStatus("Last print job: $result")
         }
+        // Show the step-by-step log of the most recent print job, so a
+        // browser print that never reaches the printer can be diagnosed.
+        val log = printerManager.jobLog()
+        binding.tvJobLog.text = if (log.isEmpty()) {
+            "No print job yet."
+        } else {
+            log
+        }
     }
 
     /** One tappable printer row: name + MAC, with press feedback. */
@@ -258,6 +266,8 @@ class MainActivity : AppCompatActivity() {
             EscPosHelper.WIDTH_58MM
         }
         setStatus("Sending test print to ${printerManager.savedName() ?: mac} ($widthDots dots)…")
+        printerManager.clearJobLog()
+        printerManager.logJobEvent("Test print started (v${BuildConfig.VERSION_NAME}).")
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val out = ByteArrayOutputStream()

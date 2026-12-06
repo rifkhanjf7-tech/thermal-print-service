@@ -100,5 +100,22 @@
             android:layout_marginTop="16dp"
             android:text="@string/hint_text" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Print job log (for troubleshooting)"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvJobLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#EEEEEE"
+            android:padding="10dp"
+            android:text="No print job yet."
+            android:textIsSelectable="true" />
+
     </LinearLayout>
 </ScrollView>

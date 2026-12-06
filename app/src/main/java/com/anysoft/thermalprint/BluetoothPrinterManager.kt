@@ -25,6 +25,9 @@ class BluetoothPrinterManager(private val context: Context) {
         /** The result of the most recent system print job, shown in the app. */
         const val KEY_LAST_JOB_RESULT = "last_job_result"
 
+        /** Step-by-step log of the most recent print job, for troubleshooting. */
+        const val KEY_JOB_LOG = "job_log"
+
         /** Standard Serial Port Profile UUID — what almost every thermal printer speaks. */
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34B")
 
@@ -77,6 +80,28 @@ class BluetoothPrinterManager(private val context: Context) {
     fun lastJobResult(): String? = prefs.getString(KEY_LAST_JOB_RESULT, null)
 
     /**
+     * Appends one timestamped line to the step-by-step print job log.
+     * The log is how a failed browser print is diagnosed: it shows exactly
+     * which step the job reached, since the print service itself has no UI.
+     */
+    fun logJobEvent(message: String) {
+        val line = "${timeNow()} $message"
+        val current = prefs.getString(KEY_JOB_LOG, "") ?: ""
+        val updated = if (current.isEmpty()) line else "$current\n$line"
+        prefs.edit().putString(KEY_JOB_LOG, updated.takeLast(3000)).apply()
+    }
+
+    /** Clears the job log, so a new print starts from a clean record. */
+    fun clearJobLog() {
+        prefs.edit().putString(KEY_JOB_LOG, "").apply()
+    }
+
+    fun jobLog(): String = prefs.getString(KEY_JOB_LOG, "") ?: ""
+
+    private fun timeNow(): String =
+        android.text.format.DateFormat.format("HH:mm:ss", System.currentTimeMillis()).toString()
+
+    /**
      * Opens an RFCOMM socket to the printer, writes all bytes, and closes.
      * Blocking call — always run it off the main thread.
      *
@@ -98,15 +123,21 @@ class BluetoothPrinterManager(private val context: Context) {
             throw IOException("Saved printer address is invalid: $mac", e)
         }
         adapter.cancelDiscovery()
+        logJobEvent("Connecting to $mac (SPP)...")
         val firstError = try {
             connectAndWrite(device, data, useReflectionFallback = false)
+            logJobEvent("SPP connected, wrote ${data.size} bytes.")
             return
         } catch (e: IOException) {
+            logJobEvent("SPP failed: ${e.message}")
             e
         }
+        logJobEvent("Trying RFCOMM channel 1...")
         try {
             connectAndWrite(device, data, useReflectionFallback = true)
+            logJobEvent("Channel 1 connected, wrote ${data.size} bytes.")
         } catch (e: IOException) {
+            logJobEvent("Channel 1 failed: ${e.message}")
             throw IOException(
                 "Could not connect to the printer (${firstError.message}). " +
                     "Check the printer is on and awake (press its power button), " +

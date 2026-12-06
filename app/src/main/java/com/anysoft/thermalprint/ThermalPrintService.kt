@@ -75,31 +75,46 @@ class ThermalPrintService : PrintService() {
     private suspend fun handlePrintJob(job: PrintJob) {
         withContext(Dispatchers.IO) {
             try {
+                val printerManager = BluetoothPrinterManager(this@ThermalPrintService)
+                printerManager.clearJobLog()
+                printerManager.logJobEvent("Job queued: ${job.info?.label} (v${BuildConfig.VERSION_NAME})")
                 if (job.isQueued) {
                     job.start()
                 }
 
                 val widthDots = paperWidthDots(job)
-                val printerManager = BluetoothPrinterManager(this@ThermalPrintService)
+                printerManager.logJobEvent("Job started, width=$widthDots dots.")
                 val mac = printerManager.savedMac()
                 if (mac.isNullOrBlank()) {
+                    printerManager.logJobEvent("No printer saved — failing job.")
                     failJob(job, "No thermal printer selected. Open Anysoft Thermal Print and choose a paired Bluetooth printer.")
                     return@withContext
                 }
+                printerManager.logJobEvent("Saved printer: $mac")
 
                 val pfd = job.document?.data
                 if (pfd == null) {
+                    printerManager.logJobEvent("Print document is empty — failing job.")
                     failJob(job, "The print document is empty.")
                     return@withContext
                 }
+                printerManager.logJobEvent("PDF document received, rendering...")
 
                 val escPos = renderPdfToEscPos(pfd, widthDots)
-                if (job.isCancelled || cancelRequested) return@withContext
+                printerManager.logJobEvent("Rendered ${escPos.size} bytes ESC/POS.")
+                if (job.isCancelled || cancelRequested) {
+                    printerManager.logJobEvent("Job cancelled before sending.")
+                    return@withContext
+                }
 
                 printerManager.printBytes(mac, escPos)
-                if (job.isCancelled || cancelRequested) return@withContext
+                if (job.isCancelled || cancelRequested) {
+                    printerManager.logJobEvent("Job cancelled after sending.")
+                    return@withContext
+                }
 
                 job.complete()
+                printerManager.logJobEvent("Job complete.")
                 printerManager.saveLastJobResult(
                     "Printed OK ${timeNow()} — ${job.info.label}"
                 )
@@ -109,6 +124,8 @@ class ThermalPrintService : PrintService() {
                 // updated) while this job was in flight. Fail the job so it
                 // does not stay stuck on "Printing" in the notification shade.
                 try {
+                    BluetoothPrinterManager(this@ThermalPrintService)
+                        .logJobEvent("Job cancelled: service torn down mid-job.")
                     job.fail("Printing stopped because the app was updated. Please try again.")
                 } catch (_: Exception) {
                     // The spooler is already gone; nothing more we can do.
@@ -116,6 +133,12 @@ class ThermalPrintService : PrintService() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Print job failed: ${job.info.label}", e)
+                try {
+                    BluetoothPrinterManager(this@ThermalPrintService)
+                        .logJobEvent("Job failed: ${e.message}")
+                } catch (_: Exception) {
+                    // Logging must never hide the real failure.
+                }
                 failJob(job, e.message ?: "Printing failed. Check the printer is on, paired and in range.")
             }
         }
