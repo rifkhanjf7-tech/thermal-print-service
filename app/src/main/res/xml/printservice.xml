@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Describes this app's PrintService to the Android print framework.
+     settingsActivity / addPrintersActivity open MainActivity, where the user
+     picks their paired Bluetooth printer and paper size. -->
+<print-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:label="Anysoft Thermal Print"
+    android:settingsActivity="com.anysoft.thermalprint.MainActivity"
+    android:addPrintersActivity="com.anysoft.thermalprint.MainActivity" />

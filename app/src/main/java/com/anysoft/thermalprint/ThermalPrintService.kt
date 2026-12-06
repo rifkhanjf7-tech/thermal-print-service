@@ -1,0 +1,176 @@
+package com.anysoft.thermalprint
+
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.print.PrintJob
+import android.printservice.PrintService
+import android.printservice.PrinterDiscoverySession
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import kotlin.math.roundToInt
+
+/**
+ * System Android Print Service for Bluetooth thermal printers.
+ *
+ * Flow for each queued job:
+ *   1. Read the paper size the user picked in the print dialog
+ *      (58mm -> 384 dots, 80mm -> 576 dots at 203 DPI).
+ *   2. Render every PDF page with PdfRenderer into a bitmap scaled cleanly
+ *      to the roll width, flattened onto a white background.
+ *   3. Convert the bitmaps to monochrome ESC/POS raster data (GS v 0).
+ *   4. Send the bytes over Bluetooth Classic (SPP) to the printer the user
+ *      saved in MainActivity, then feed and cut.
+ *
+ * All I/O runs on Dispatchers.IO — the print framework calls
+ * onPrintJobQueued on the main thread, so nothing here may block it.
+ * A job that fails (no printer saved, Bluetooth off, connection refused,
+ * bad PDF) is failed with a human-readable reason instead of hanging.
+ */
+class ThermalPrintService : PrintService() {
+
+    companion object {
+        private const val TAG = "ThermalPrintService"
+
+        /** Tallest single page bitmap we will render, in dots. */
+        private const val MAX_PAGE_HEIGHT_DOTS = 12000
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var cancelRequested = false
+
+    override fun onCreatePrinterDiscoverySession(): PrinterDiscoverySession {
+        return ThermalPrinterDiscoverySession(this)
+    }
+
+    override fun onPrintJobQueued(job: PrintJob) {
+        if (job.isCancelled) return
+        cancelRequested = false
+        serviceScope.launch { handlePrintJob(job) }
+    }
+
+    override fun onRequestCancelPrintJob(job: PrintJob) {
+        cancelRequested = true
+        try {
+            job.cancel()
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Could not cancel job ${job.info.label}", e)
+        }
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun handlePrintJob(job: PrintJob) {
+        withContext(Dispatchers.IO) {
+            try {
+                if (job.isQueued) {
+                    job.start()
+                }
+
+                val widthDots = paperWidthDots(job)
+                val printerManager = BluetoothPrinterManager(this@ThermalPrintService)
+                val mac = printerManager.savedMac()
+                if (mac.isNullOrBlank()) {
+                    failJob(job, "No thermal printer selected. Open Anysoft Thermal Print and choose a paired Bluetooth printer.")
+                    return@withContext
+                }
+
+                val pfd = job.document?.data
+                if (pfd == null) {
+                    failJob(job, "The print document is empty.")
+                    return@withContext
+                }
+
+                val escPos = renderPdfToEscPos(pfd, widthDots)
+                if (job.isCancelled || cancelRequested) return@withContext
+
+                printerManager.printBytes(mac, escPos)
+                if (job.isCancelled || cancelRequested) return@withContext
+
+                job.complete()
+                Log.i(TAG, "Print job completed: ${job.info.label}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Print job failed: ${job.info.label}", e)
+                failJob(job, e.message ?: "Printing failed. Check the printer is on, paired and in range.")
+            }
+        }
+    }
+
+    /** Paper width from the print dialog's media size, else the saved default. */
+    private fun paperWidthDots(job: PrintJob): Int {
+        val mediaSizeId = try {
+            job.info?.attributes?.mediaSize?.id
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read job media size", e)
+            null
+        }
+        return when (mediaSizeId) {
+            "80mm" -> EscPosHelper.WIDTH_80MM
+            "58mm" -> EscPosHelper.WIDTH_58MM
+            else -> {
+                val savedMm = BluetoothPrinterManager(this).paperSizeMm()
+                if (savedMm == 80) EscPosHelper.WIDTH_80MM else EscPosHelper.WIDTH_58MM
+            }
+        }
+    }
+
+    /**
+     * Renders every page of the job's PDF to the roll width and returns the
+     * complete ESC/POS byte stream: init, one raster image per page, feed + cut.
+     */
+    private fun renderPdfToEscPos(
+        pfd: ParcelFileDescriptor,
+        widthDots: Int
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(EscPosHelper.init())
+        val renderer = PdfRenderer(pfd)
+        try {
+            for (pageIndex in 0 until renderer.pageCount) {
+                if (cancelRequested) break
+                renderer.openPage(pageIndex).use { page ->
+                    val pageHeightDots = ((page.height.toFloat() / page.width) * widthDots)
+                        .roundToInt()
+                        .coerceAtLeast(1)
+                        .coerceAtMost(MAX_PAGE_HEIGHT_DOTS)
+                    val bitmap = Bitmap.createBitmap(
+                        widthDots, pageHeightDots, Bitmap.Config.ARGB_8888
+                    )
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                    val flat = EscPosHelper.flattenOnWhite(bitmap)
+                    bitmap.recycle()
+                    out.write(EscPosHelper.rasterImage(flat))
+                    flat.recycle()
+                }
+            }
+        } finally {
+            // PdfRenderer closes the ParcelFileDescriptor it was given.
+            renderer.close()
+        }
+        out.write(EscPosHelper.feedAndCut())
+        return out.toByteArray()
+    }
+
+    private fun failJob(job: PrintJob, reason: String) {
+        if (job.isCancelled || cancelRequested) return
+        try {
+            job.fail(reason)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Could not fail job ${job.info.label}", e)
+        }
+    }
+}

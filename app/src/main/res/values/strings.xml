@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Anysoft Thermal Print</string>
+    <string name="title_main">Anysoft Thermal Print</string>
+    <string name="label_saved_printer">Saved printer</string>
+    <string name="label_paper_size">Paper size (default)</string>
+    <string name="label_paired_devices">Paired Bluetooth printers</string>
+    <string name="btn_refresh">Refresh paired devices</string>
+    <string name="btn_test_print">Test print</string>
+    <string name="btn_print_settings">Open Print Settings</string>
+    <string name="hint_text">1. Pair your thermal printer in Android Bluetooth settings.\n2. Tap it above to save it.\n3. Open Print Settings and enable “Anysoft Thermal Print”.\n4. Print from any app — choose the 58mm or 80mm paper size in the print dialog.</string>
+</resources>
