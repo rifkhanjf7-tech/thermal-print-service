@@ -153,8 +153,11 @@ class ThermalPrintService : PrintService() {
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
                     val flat = EscPosHelper.flattenOnWhite(bitmap)
                     bitmap.recycle()
-                    out.write(EscPosHelper.rasterImage(flat))
-                    flat.recycle()
+                    // Drop the blank paper above/below the receipt itself.
+                    val trimmed = EscPosHelper.trimBlankEdges(flat)
+                    if (trimmed !== flat) flat.recycle()
+                    out.write(EscPosHelper.rasterImage(trimmed))
+                    trimmed.recycle()
                 }
             }
         } finally {

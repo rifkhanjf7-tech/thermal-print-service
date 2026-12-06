@@ -13,7 +13,7 @@ import android.print.PrintAttributes
  *   58mm Thermal — 2283 mils wide (~58mm roll, 384 dots at 203 DPI)
  *   80mm Thermal — 3150 mils wide (~80mm roll, 576 dots at 203 DPI)
  *
- * The page height (12000 mils, ~305mm) is a generous receipt length; longer
+ * The page height (6000 mils, ~152mm) is a typical receipt length; longer
  * content simply flows onto extra pages, each rendered and printed in turn.
  * The printer is monochrome-only with no margins, which matches a thermal roll.
  */
@@ -50,8 +50,8 @@ class ThermalPrinterDiscoverySession(
     }
 
     private fun addPrinter() {
-        val media58 = PrintAttributes.MediaSize("58mm", "58mm Thermal", 2283, 12000)
-        val media80 = PrintAttributes.MediaSize("80mm", "80mm Thermal", 3150, 12000)
+        val media58 = PrintAttributes.MediaSize("58mm", "58mm Thermal", 2283, 6000)
+        val media80 = PrintAttributes.MediaSize("80mm", "80mm Thermal", 3150, 6000)
         val resolution = PrintAttributes.Resolution("203dpi", "203 DPI", 203, 203)
 
         val capabilities = PrinterCapabilitiesInfo.Builder(printerId)

@@ -73,6 +73,41 @@ object EscPosHelper {
     }
 
     /**
+     * Crops fully blank (near-white) rows from the top and bottom of a rendered
+     * page, keeping a small margin after the last content row. The print
+     * framework's page can be much taller than the receipt itself, and without
+     * this the printer would feed all that blank paper after every print.
+     */
+    fun trimBlankEdges(bitmap: Bitmap, keepRows: Int = 8): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        fun hasContent(row: Int): Boolean {
+            for (x in 0 until width) {
+                val px = pixels[row * width + x]
+                val luminance = 0.299 * Color.red(px) +
+                    0.587 * Color.green(px) +
+                    0.114 * Color.blue(px)
+                if (luminance < 250) return true
+            }
+            return false
+        }
+        var firstRow = -1
+        var lastRow = -1
+        for (y in 0 until height) {
+            if (hasContent(y)) {
+                if (firstRow < 0) firstRow = y
+                lastRow = y
+            }
+        }
+        if (firstRow < 0) return bitmap // Fully blank page; leave it alone.
+        val newBottom = min(height, lastRow + 1 + keepRows)
+        if (firstRow == 0 && newBottom >= height) return bitmap
+        return Bitmap.createBitmap(bitmap, 0, firstRow, width, newBottom - firstRow)
+    }
+
+    /**
      * Converts a bitmap to ESC/POS raster commands (GS v 0).
      * The bitmap width must be a multiple of 8 (384 and 576 both are).
      */
