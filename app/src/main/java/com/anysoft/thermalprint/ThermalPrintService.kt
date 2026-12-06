@@ -143,21 +143,30 @@ class ThermalPrintService : PrintService() {
             for (pageIndex in 0 until renderer.pageCount) {
                 if (cancelRequested) break
                 renderer.openPage(pageIndex).use { page ->
-                    val pageHeightDots = ((page.height.toFloat() / page.width) * widthDots)
+                    // Render at 2x the roll width: the printing app may lay the
+                    // receipt out narrow (e.g. an A4 invoice shrunk onto 58mm
+                    // paper), and a high-resolution render stays crisp when we
+                    // scale it up to fill the roll.
+                    val renderWidth = widthDots * 2
+                    val renderHeightDots = ((page.height.toFloat() / page.width) * renderWidth)
                         .roundToInt()
                         .coerceAtLeast(1)
                         .coerceAtMost(MAX_PAGE_HEIGHT_DOTS)
-                    val bitmap = Bitmap.createBitmap(
-                        widthDots, pageHeightDots, Bitmap.Config.ARGB_8888
+                    val hiBitmap = Bitmap.createBitmap(
+                        renderWidth, renderHeightDots, Bitmap.Config.ARGB_8888
                     )
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                    val flat = EscPosHelper.flattenOnWhite(bitmap)
-                    bitmap.recycle()
-                    // Drop the blank paper above/below the receipt itself.
-                    val trimmed = EscPosHelper.trimBlankEdges(flat)
-                    if (trimmed !== flat) flat.recycle()
-                    out.write(EscPosHelper.rasterImage(trimmed))
-                    trimmed.recycle()
+                    page.render(hiBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                    val flat = EscPosHelper.flattenOnWhite(hiBitmap)
+                    hiBitmap.recycle()
+                    // Find the receipt itself, then stretch it to the full roll
+                    // width so it prints big and readable instead of tiny in
+                    // the middle of the paper.
+                    val content = EscPosHelper.cropToContent(flat)
+                    if (content !== flat) flat.recycle()
+                    val fitted = EscPosHelper.scaleToWidth(content, widthDots)
+                    if (fitted !== content) content.recycle()
+                    out.write(EscPosHelper.rasterImage(fitted))
+                    fitted.recycle()
                 }
             }
         } finally {

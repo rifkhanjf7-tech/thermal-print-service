@@ -73,38 +73,51 @@ object EscPosHelper {
     }
 
     /**
-     * Crops fully blank (near-white) rows from the top and bottom of a rendered
-     * page, keeping a small margin after the last content row. The print
-     * framework's page can be much taller than the receipt itself, and without
-     * this the printer would feed all that blank paper after every print.
+     * Crops a rendered page to the bounding box of its non-white content.
+     * The printing app may lay a narrow receipt out in the middle of a wider
+     * page (e.g. an A4 invoice shrunk onto 58mm paper); cropping finds the
+     * receipt itself. Returns the original bitmap when the page is fully
+     * blank, or when the content already fills the whole page.
      */
-    fun trimBlankEdges(bitmap: Bitmap, keepRows: Int = 8): Bitmap {
+    fun cropToContent(bitmap: Bitmap): Bitmap {
         val width = bitmap.width
         val height = bitmap.height
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        fun hasContent(row: Int): Boolean {
+        var top = -1
+        var bottom = -1
+        var left = width
+        var right = -1
+        for (y in 0 until height) {
             for (x in 0 until width) {
-                val px = pixels[row * width + x]
+                val px = pixels[y * width + x]
                 val luminance = 0.299 * Color.red(px) +
                     0.587 * Color.green(px) +
                     0.114 * Color.blue(px)
-                if (luminance < 250) return true
-            }
-            return false
-        }
-        var firstRow = -1
-        var lastRow = -1
-        for (y in 0 until height) {
-            if (hasContent(y)) {
-                if (firstRow < 0) firstRow = y
-                lastRow = y
+                if (luminance < 250) {
+                    if (top < 0) top = y
+                    bottom = y
+                    if (x < left) left = x
+                    if (x > right) right = x
+                }
             }
         }
-        if (firstRow < 0) return bitmap // Fully blank page; leave it alone.
-        val newBottom = min(height, lastRow + 1 + keepRows)
-        if (firstRow == 0 && newBottom >= height) return bitmap
-        return Bitmap.createBitmap(bitmap, 0, firstRow, width, newBottom - firstRow)
+        if (top < 0) return bitmap // Fully blank page; leave it alone.
+        if (left == 0 && right == width - 1 && top == 0 && bottom == height - 1) {
+            return bitmap // Content already fills the page.
+        }
+        return Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1)
+    }
+
+    /**
+     * Scales a bitmap to the given width, preserving its aspect ratio.
+     * Used after cropping so a narrow receipt fills the full roll width.
+     */
+    fun scaleToWidth(bitmap: Bitmap, targetWidth: Int): Bitmap {
+        if (bitmap.width == targetWidth) return bitmap
+        val targetHeight = (bitmap.height.toLong() * targetWidth / bitmap.width)
+            .toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
     }
 
     /**
