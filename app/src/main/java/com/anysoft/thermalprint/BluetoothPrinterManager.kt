@@ -3,6 +3,7 @@ package com.anysoft.thermalprint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
 import android.content.Context
 import java.io.IOException
 import java.util.UUID
@@ -64,6 +65,11 @@ class BluetoothPrinterManager(private val context: Context) {
      * Opens an RFCOMM socket to the printer, writes all bytes, and closes.
      * Blocking call — always run it off the main thread.
      *
+     * Connection is tried two ways: first the standard SPP socket, then a
+     * direct RFCOMM channel 1 socket (reflection). Many cheap thermal and
+     * label printers do not advertise SPP properly, so the standard socket
+     * fails with "read failed, socket might closed" while channel 1 works.
+     *
      * @throws IOException when Bluetooth is unavailable/off, the MAC is
      * invalid, the printer refuses the connection, or the write fails.
      */
@@ -77,11 +83,55 @@ class BluetoothPrinterManager(private val context: Context) {
             throw IOException("Saved printer address is invalid: $mac", e)
         }
         adapter.cancelDiscovery()
-        val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+        val firstError = try {
+            connectAndWrite(device, data, useReflectionFallback = false)
+            return
+        } catch (e: IOException) {
+            e
+        }
+        try {
+            connectAndWrite(device, data, useReflectionFallback = true)
+        } catch (e: IOException) {
+            throw IOException(
+                "Could not connect to the printer (${firstError.message}). " +
+                    "Check the printer is on and awake (press its power button), " +
+                    "paper is loaded, it is not connected to another phone or app, " +
+                    "and it is in range — then try again.",
+                e
+            )
+        }
+    }
+
+    /** One connect + write attempt, either via SPP or via RFCOMM channel 1. */
+    @Throws(IOException::class)
+    private fun connectAndWrite(
+        device: BluetoothDevice,
+        data: ByteArray,
+        useReflectionFallback: Boolean
+    ) {
+        val socket: BluetoothSocket = if (useReflectionFallback) {
+            try {
+                @Suppress("DiscouragedPrivateApi")
+                val method = device.javaClass.getMethod(
+                    "createRfcommSocket", Int::class.javaPrimitiveType
+                )
+                method.invoke(device, 1) as BluetoothSocket
+            } catch (e: Exception) {
+                throw IOException("Channel 1 fallback socket failed", e)
+            }
+        } else {
+            device.createRfcommSocketToServiceRecord(SPP_UUID)
+        }
         try {
             socket.connect()
             socket.outputStream.write(data)
             socket.outputStream.flush()
+            // Give cheap printers a moment to take the bytes in before we close.
+            try {
+                Thread.sleep(300)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         } finally {
             try {
                 socket.close()
