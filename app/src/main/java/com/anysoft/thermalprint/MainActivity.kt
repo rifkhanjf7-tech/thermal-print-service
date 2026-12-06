@@ -47,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     private var pairedDevices: List<BluetoothDevice> = emptyList()
     private var spinnerInitialised = false
 
+    /** Last print-job result already shown in the status log (avoid repeats). */
+    private var lastJobResultShown: String? = null
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -185,6 +188,17 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Show the result of the most recent system print job, so a failed
+        // browser print is visible here instead of failing silently.
+        val result = printerManager.lastJobResult()
+        if (result != null && result != lastJobResultShown) {
+            lastJobResultShown = result
+            setStatus("Last print job: $result")
+        }
+    }
+
     /** One tappable printer row: name + MAC, with press feedback. */
     private fun deviceRow(device: BluetoothDevice): TextView {
         return TextView(this).apply {
@@ -200,6 +214,11 @@ class MainActivity : AppCompatActivity() {
                 printerManager.savePrinter(device)
                 updateSavedPrinterText()
                 setStatus("Saved printer: ${device.name ?: device.address} (${device.address})")
+                // The services the printer advertises tell us whether it
+                // speaks Classic Bluetooth (SPP UUID 00001101-...) or is a
+                // BLE-only printer, which needs a different connection.
+                val uuids = device.uuids?.joinToString(", ") { it.toString() }
+                setStatus("Printer services: ${uuids ?: "unknown (not fetched yet)"}")
             }
         }
     }

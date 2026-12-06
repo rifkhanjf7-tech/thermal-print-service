@@ -22,6 +22,8 @@ class BluetoothPrinterManager(private val context: Context) {
         const val KEY_PRINTER_MAC = "selected_printer_mac"
         const val KEY_PRINTER_NAME = "selected_printer_name"
         const val KEY_PAPER_SIZE_MM = "paper_size_mm"
+        /** The result of the most recent system print job, shown in the app. */
+        const val KEY_LAST_JOB_RESULT = "last_job_result"
 
         /** Standard Serial Port Profile UUID — what almost every thermal printer speaks. */
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34B")
@@ -60,6 +62,13 @@ class BluetoothPrinterManager(private val context: Context) {
     fun savePaperSizeMm(mm: Int) {
         prefs.edit().putInt(KEY_PAPER_SIZE_MM, mm).apply()
     }
+
+    /** The result of the most recent system print job, for display in the app. */
+    fun saveLastJobResult(result: String) {
+        prefs.edit().putString(KEY_LAST_JOB_RESULT, result).apply()
+    }
+
+    fun lastJobResult(): String? = prefs.getString(KEY_LAST_JOB_RESULT, null)
 
     /**
      * Opens an RFCOMM socket to the printer, writes all bytes, and closes.

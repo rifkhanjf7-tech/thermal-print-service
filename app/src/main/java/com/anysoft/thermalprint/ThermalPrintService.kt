@@ -100,6 +100,9 @@ class ThermalPrintService : PrintService() {
                 if (job.isCancelled || cancelRequested) return@withContext
 
                 job.complete()
+                printerManager.saveLastJobResult(
+                    "Printed OK ${timeNow()} — ${job.info.label}"
+                )
                 Log.i(TAG, "Print job completed: ${job.info.label}")
             } catch (e: CancellationException) {
                 // The service is being torn down (e.g. the app was just
@@ -187,10 +190,18 @@ class ThermalPrintService : PrintService() {
 
     private fun failJob(job: PrintJob, reason: String) {
         if (job.isCancelled || cancelRequested) return
+        // Save the reason so the app can show it — a failed browser print
+        // must not fail silently with no visible explanation.
+        BluetoothPrinterManager(this).saveLastJobResult(
+            "FAILED ${timeNow()} — $reason"
+        )
         try {
             job.fail(reason)
         } catch (e: IllegalStateException) {
             Log.w(TAG, "Could not fail job ${job.info.label}", e)
         }
     }
+
+    private fun timeNow(): String =
+        android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
 }
